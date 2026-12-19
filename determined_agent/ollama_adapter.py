@@ -14,6 +14,14 @@ DEFAULT_OLLAMA_URL = (
 
 FAST_ROLES = {"decompose", "worker", "critic"}
 
+
+ROLE_NUM_PREDICT = {
+    "decompose": 1024,
+    "worker": 1536,
+    "critic": 1024,
+    "synthesize": 8192,
+}
+
 ROLE_RULES = {
     "decompose": (
         " Создавай подзадачи только для получения сырых данных инструментами; "
@@ -164,7 +172,8 @@ def make_ollama_caller(
             "stream": True,
             "think": role not in FAST_ROLES,
             "format": SCHEMAS[role],
-            "options": {"temperature": 0, "seed": seed, "num_ctx": num_ctx},
+            "options": {
+            "num_predict": ROLE_NUM_PREDICT.get(role, 2048),"temperature": 0, "seed": seed, "num_ctx": num_ctx},
             "messages": [
                 {"role": "system", "content": system_text},
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
