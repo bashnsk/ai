@@ -16,7 +16,7 @@ class DeterministicOrchestrator:
         self.max_replans = max_replans
 
     def start(self, main_context: str, title: str) -> dict:
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        stamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
         work_dir = self.root_dir / f"{stamp}_{slugify(title)}"
         (work_dir / "SHARED").mkdir(parents=True, exist_ok=True)
         (work_dir / "MAIN_CONTEXT.md").write_text(main_context, encoding="utf-8")
@@ -48,6 +48,9 @@ class DeterministicOrchestrator:
                 final = self.llm_call("synthesize", {"main_context": main_context, "artifacts": artifacts})
                 if final.get("done"):
                     atomic_write_json(work_dir / "final_answer.json", final)
+                    answer = str(final.get("answer", "")).strip()
+                    if answer:
+                        (work_dir / "final_answer.md").write_text(answer + "\n", encoding="utf-8")
                     return final
                 state["feedback"].append(final.get("reason", "incomplete_goal"))
             else:

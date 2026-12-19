@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import subprocess
+import sys
+
+BASE_DIR = Path(__file__).resolve().parent
+RUNS_DIR = BASE_DIR / "runs"
+
+
+def _recent_runs() -> list[Path]:
+    if not RUNS_DIR.is_dir():
+        return []
+    return sorted((p for p in RUNS_DIR.iterdir() if (p / "state.json").is_file()), reverse=True)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="agent", description="Быстрый запуск детерминированного агента")
+    parser.add_argument("task", nargs="*", help="Текст задачи (если пусто — запрос в терминале)")
+    parser.add_argument("--last", action="store_true", help="Продолжить последний прогон")
+    parser.add_argument("--list", action="store_true", help="Показать последние 10 прогонов")
+    parser.add_argument("--model", default="qwen3.5:9b", help="Модель Ollama")
+    parser.add_argument("--num-ctx", type=int, default=262144, help="Размер контекста")
+    args = parser.parse_args()
+
+    runs = _recent_runs()
+    if args.list:
+        for item in runs[:10]:
+            mark = "DONE" if (item / "final_answer.json").is_file() else "OPEN"
+            print(f"[{mark}] {item.name}")
+        return 0
+
+    cmd = [sys.executable, str(BASE_DIR / "run.py"), "--root", str(RUNS_DIR), "--model", args.model, "--num-ctx", str(args.num_ctx)]
+    if args.last:
+        if not runs:
+            print("Нет сохранённых прогонов в runs/", file=sys.stderr)
+            return 1
+        cmd += ["--resume", str(runs[0])]
+    else:
+        task_text = " ".join(args.task).strip()
+        if not task_text:
+            task_text = input("Задача: ").strip()
+        if not task_text:
+            print("Пустая задача.", file=sys.stderr)
+            return 1
+        title = "_".join(task_text.split()[:4])
+        cmd += ["--title", title, "--task", task_text]
+
+    return subprocess.call(cmd)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
