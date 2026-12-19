@@ -190,15 +190,15 @@ def make_ollama_caller(
             raw, _ = _stream_chat(req, timeout, label)
             if raw:
                 try:
-                parsed = json.loads(raw)
-            except json.JSONDecodeError:
-                if role == "critic":
-                    return {"ok": False, "has_evidence": False, "reason": "truncated_or_invalid_json"}
-                if role == "worker":
-                    return {"tool": "bash", "payload": ""}
-                if role == "decompose":
-                    return {"tasks": []}
-                return {"answer": raw}
+                    parsed = json.loads(raw)
+                except json.JSONDecodeError:
+                    if role == "critic":
+                        return {"ok": False, "has_evidence": False, "reason": "truncated_or_invalid_json"}
+                    if role == "worker":
+                        return {"tool": "bash", "payload": ""}
+                    if role == "decompose":
+                        return {"tasks": []}
+                    return {"answer": raw}
                 if role == "decompose":
                     _normalize_plan(parsed["tasks"])
                 return parsed
