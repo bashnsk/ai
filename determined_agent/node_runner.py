@@ -81,10 +81,14 @@ def run_single_node(
             checkpoint()
             return True
 
-        streak = streak + 1 if tool == last_tool else 1
-        last_tool = tool
-        if streak >= 3:
-            forced_tool, streak = _next_tool(tool), 0
+        blocked = "blocked_by_captcha" in run.get("stderr", "")
+        if blocked:
+            forced_tool, streak = ("web_search" if tool != "web_search" else _next_tool(tool)), 0
+        else:
+            streak = streak + 1 if tool == last_tool else 1
+            last_tool = tool
+            if streak >= 3:
+                forced_tool, streak = _next_tool(tool), 0
         reason = verdict.get("reason", "rejected_without_reason")
         node.current_method = verdict.get("repair_method") or f"alt_try_{node.attempts + 1}"
         node.dead_ends.append(f"try_{node.attempts} ({tool}/{used_method}): {reason}")
