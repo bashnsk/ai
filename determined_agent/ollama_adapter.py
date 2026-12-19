@@ -173,7 +173,8 @@ def make_ollama_caller(
             "think": role not in FAST_ROLES,
             "format": SCHEMAS[role],
             "options": {
-            "num_predict": ROLE_NUM_PREDICT.get(role, 2048),"temperature": 0, "seed": seed, "num_ctx": num_ctx},
+            "num_predict": ROLE_NUM_PREDICT.get(role, 2048),
+            "repeat_penalty": 1.1,"temperature": 0, "seed": seed, "num_ctx": num_ctx},
             "messages": [
                 {"role": "system", "content": system_text},
                 {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
@@ -188,7 +189,16 @@ def make_ollama_caller(
             )
             raw, _ = _stream_chat(req, timeout, label)
             if raw:
+                try:
                 parsed = json.loads(raw)
+            except json.JSONDecodeError:
+                if role == "critic":
+                    return {"ok": False, "has_evidence": False, "reason": "truncated_or_invalid_json"}
+                if role == "worker":
+                    return {"tool": "bash", "payload": ""}
+                if role == "decompose":
+                    return {"tasks": []}
+                return {"answer": raw}
                 if role == "decompose":
                     _normalize_plan(parsed["tasks"])
                 return parsed
