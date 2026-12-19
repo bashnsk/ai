@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 import urllib.request
 from urllib.parse import urlsplit, urlunsplit
 
@@ -23,10 +24,14 @@ ROLE_RULES = {
     ),
 }
 
+SPINNER = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
+
+
 def normalize_chat_url(url: str) -> str:
     parts = urlsplit(url.strip())
     path = parts.path.rstrip("/") or "/api/chat"
     return urlunsplit((parts.scheme, parts.netloc, path, parts.query, parts.fragment))
+
 
 def _normalize_plan(tasks: list[dict]) -> None:
     id_map: dict[str, str] = {}
@@ -46,6 +51,81 @@ def _normalize_plan(tasks: list[dict]) -> None:
         deps = [id_map.get(str(d).strip(), str(d).strip()) for d in item.get("depends_on", [])]
         item["depends_on"] = [d for d in dict.fromkeys(deps) if d in valid and d != item["task_id"]]
 
+
+class _ProgressLine:
+    def __init__(self, label: str) -> None:
+        self.label = label
+        self.tty = sys.stderr.isatty()
+        self.start = time.monotonic()
+        self.first_tok: float | None = None
+        self.last_draw = 0.0
+        self.frame = 0
+        self.width = 0
+
+    def update(self, phase: str, tokens: int, force: bool = False) -> None:
+        if not self.tty:
+            return
+        now = time.monotonic()
+        if not force and (now - self.last_draw) < 0.08:
+            return
+        if tokens > 0 and self.first_tok is None:
+            self.first_tok = now
+        elapsed = now - self.start
+        gen_time = (now - self.first_tok) if self.first_tok is not None else 0.0
+        speed = (tokens / gen_time) if gen_time > 0.05 else 0.0
+        glyph = SPINNER[self.frame % len(SPINNER)]
+        self.frame += 1
+        line = f"{glyph} [{phase:<7}] {self.label:<20} {tokens:>5} tok  {speed:>6.1f} tok/s  {elapsed:>5.1f}s"
+        self.width = max(self.width, len(line))
+        sys.stderr.write("\r" + line.ljust(self.width))
+        sys.stderr.flush()
+        self.last_draw = now
+
+    def finish(self, tokens: int, speed: float, prompt_tokens: int) -> None:
+        elapsed = time.monotonic() - self.start
+        tail = f"  (prompt {prompt_tokens} tok)" if prompt_tokens else ""
+        line = f"✓ [done   ] {self.label:<20} {tokens:>5} tok  {speed:>6.1f} tok/s  {elapsed:>5.1f}s{tail}"
+        if self.tty:
+            sys.stderr.write("\r" + line.ljust(self.width) + "\n")
+        else:
+            sys.stderr.write(line + "\n")
+        sys.stderr.flush()
+
+
+def _stream_chat(req: urllib.request.Request, timeout: int, label: str) -> tuple[str, dict]:
+    bar = _ProgressLine(label)
+    bar.update("prefill", 0, force=True)
+    content_parts: list[str] = []
+    chunks = 0
+    meta: dict = {}
+
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        for raw_line in resp:
+            text = raw_line.decode("utf-8").strip()
+            if not text:
+                continue
+            item = json.loads(text)
+            msg = item.get("message") or {}
+            think_piece = msg.get("thinking") or ""
+            content_piece = msg.get("content") or ""
+            if think_piece:
+                chunks += 1
+                bar.update("think", chunks)
+            if content_piece:
+                chunks += 1
+                content_parts.append(content_piece)
+                bar.update("json", chunks)
+            if item.get("done"):
+                meta = item
+
+    eval_count = int(meta.get("eval_count") or chunks)
+    eval_ns = int(meta.get("eval_duration") or 0)
+    prompt_count = int(meta.get("prompt_eval_count") or 0)
+    speed = (eval_count / (eval_ns / 1_000_000_000)) if eval_ns > 0 else 0.0
+    bar.finish(eval_count, speed, prompt_count)
+    return "".join(content_parts).strip(), meta
+
+
 def make_ollama_caller(
     model: str = "qwen3.5:9b",
     url: str = DEFAULT_OLLAMA_URL,
@@ -57,11 +137,11 @@ def make_ollama_caller(
 
     def call(role: str, payload: dict) -> dict:
         tag = f" try={payload['attempt']}" if "attempt" in payload else ""
-        print(f"[llm] role={role}{tag} ...", file=sys.stderr, flush=True)
+        label = f"role={role}{tag}"
         system_text = SYSTEM_PROMPTS[role] + ROLE_RULES.get(role, "")
         body = {
             "model": model,
-            "stream": False,
+            "stream": True,
             "format": SCHEMAS[role],
             "options": {"temperature": 0, "seed": seed, "num_ctx": num_ctx},
             "messages": [
@@ -76,9 +156,7 @@ def make_ollama_caller(
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-            raw = (data.get("message", {}).get("content") or "").strip()
+            raw, _ = _stream_chat(req, timeout, label)
             if raw:
                 parsed = json.loads(raw)
                 if role == "decompose":
