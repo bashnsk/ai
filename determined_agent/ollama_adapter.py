@@ -12,7 +12,7 @@ DEFAULT_OLLAMA_URL = (
     "http://" + ".".join(("127", "0", "0", "1")) + ":11434/api/chat"
 )
 
-FAST_ROLES = {"worker", "critic"}
+FAST_ROLES = {"decompose", "worker", "critic"}
 
 ROLE_RULES = {
     "decompose": (
