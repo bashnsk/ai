@@ -1,0 +1,54 @@
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import sys
+
+from ollama_adapter import DEFAULT_OLLAMA_URL, make_ollama_caller
+from orchestrator import DeterministicOrchestrator
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Детерминированный ИИ-агент")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--task", help="Текст задачи для нового запуска")
+    mode.add_argument("--resume", type=Path, help="Путь к рабочей папке с state.json")
+    parser.add_argument("--title", default="task", help="Короткий заголовок папки")
+    parser.add_argument("--root", type=Path, default=Path("runs"), help="Каталог прогонов")
+    parser.add_argument("--model", default="qwen3.5:9b", help="Имя модели в Ollama")
+    parser.add_argument("--url", default=DEFAULT_OLLAMA_URL, help="Endpoint Ollama chat API")
+    parser.add_argument("--num-ctx", type=int, default=16384, help="Размер контекста")
+    parser.add_argument("--seed", type=int, default=42, help="Фиксированный seed")
+    parser.add_argument("--max-replans", type=int, default=2, help="Лимит перепланирований")
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    caller = make_ollama_caller(
+        model=args.model,
+        url=args.url,
+        num_ctx=args.num_ctx,
+        seed=args.seed,
+    )
+    orch = DeterministicOrchestrator(
+        root_dir=args.root,
+        llm_call=caller,
+        max_replans=args.max_replans,
+    )
+    result = (
+        orch.resume(args.resume)
+        if args.resume
+        else orch.start(args.task, args.title)
+    )
+    if result.get("done"):
+        print(result["answer"])
+        return 0
+    print("Задача не завершена:", result.get("work_dir", ""), file=sys.stderr)
+    for item in result.get("dead_ends", []):
+        print(f"- {item}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
