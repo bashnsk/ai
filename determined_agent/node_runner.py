@@ -88,7 +88,7 @@ def run_single_node(
             {"main_context": main_context, "task": node.goal, "candidate": record},
         )
         append_attempt(agent_dir, node.attempts, used_method, run, verdict)
-        if run["ok"] and actual_text and verdict.get("ok") and verdict.get("has_evidence"):
+        if actual_text and verdict.get("ok") and verdict.get("has_evidence") and (run["ok"] or tool in {"bash", "python"}):
             node.status = "DONE"
             atomic_write_json(agent_dir / f"final_{node.task_id}.json", record)
             (agent_dir / f"final_{node.task_id}.md").write_text(actual_text, encoding="utf-8")
