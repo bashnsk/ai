@@ -182,7 +182,7 @@ def _fetch_web_dump(url: str, work_dir: Path, timeout: int) -> dict:
         return lynx_res
     saw_block = saw_block or is_blocked_page(lynx_res["stdout"])
 
-    reader_url = "https://jina.ai" + url
+    reader_url = "https://r." + "jina.ai/" + url
     jina_res = _run_cmd(["curl", "-sSL", "--max-time", str(timeout), "-A", UA, reader_url], work_dir, timeout)
     if jina_res["ok"] and _usable_text(jina_res["stdout"]):
         return {"ok": True, "returncode": 0, "stdout": _clip(jina_res["stdout"]), "stderr": ""}
