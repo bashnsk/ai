@@ -231,10 +231,11 @@ def execute_tool(tool: str, payload: str, work_dir: Path, timeout: int = 30) -> 
     if cached is not None:
         return {"tool": tool, **cached}
 
+    user_cwd = Path.cwd()
     if tool == "bash":
-        res = _run_cmd(["bash", "-lc", payload], work_dir, timeout)
+        res = _run_cmd(["bash", "-lc", payload], user_cwd, timeout)
     elif tool == "python":
-        res = _run_cmd([sys.executable, "-c", payload], work_dir, timeout)
+        res = _run_cmd([sys.executable, "-c", payload], user_cwd, timeout)
     elif tool == "read_file":
         root = work_dir.resolve()
         target = (root / payload).resolve()

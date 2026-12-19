@@ -8,7 +8,7 @@ from state_store import TaskNode, atomic_write_json
 from tool_executor import execute_tool, format_evidence
 
 LLMCall = Callable[[str, dict], dict]
-TOOL_ORDER = ("web_search", "web_dump", "python", "bash", "read_file", "search_artifact")
+TOOL_ORDER = ("bash", "python", "read_file", "search_artifact", "web_search", "web_dump")
 DEFAULT_DEP_LIMIT = 40000
 
 def _next_tool(failed_tool: str, tried: set[str]) -> str:
