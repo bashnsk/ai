@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 import sys
 
+from grounding_check import check_grounding
 from node_runner import LLMCall, run_single_node
 from state_store import TaskNode, atomic_write_json, load_state, save_state, slugify
 
@@ -47,12 +48,18 @@ class DeterministicOrchestrator:
                 }
                 final = self.llm_call("synthesize", {"main_context": main_context, "artifacts": artifacts})
                 if final.get("done"):
-                    atomic_write_json(work_dir / "final_answer.json", final)
                     answer = str(final.get("answer", "")).strip()
-                    if answer:
-                        (work_dir / "final_answer.md").write_text(answer + "\n", encoding="utf-8")
-                    return final
-                state["feedback"].append(final.get("reason", "incomplete_goal"))
+                    grounding = check_grounding(answer, [main_context, *artifacts.values()])
+                    if grounding["ok"] or state["replans"] >= self.max_replans:
+                        if not grounding["ok"]:
+                            final["ungrounded_tokens"] = grounding["missing"]
+                        atomic_write_json(work_dir / "final_answer.json", final)
+                        if answer:
+                            (work_dir / "final_answer.md").write_text(answer + "\n", encoding="utf-8")
+                        return final
+                    state["feedback"].append("ungrounded_claims: " + ", ".join(grounding["missing"]))
+                else:
+                    state["feedback"].append(final.get("reason", "incomplete_goal"))
             else:
                 state["feedback"].append("queue_failed")
 
