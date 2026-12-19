@@ -7,6 +7,7 @@ import subprocess
 from urllib.parse import parse_qs, unquote, urlencode, urlparse, urlunsplit
 
 REF_RE = re.compile(r"^\s*(\d+)\.\s+(https?://\S+)\s*$")
+INLINE_REF_RE = re.compile(r"\[(\d+)\]")
 UA = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
@@ -89,20 +90,54 @@ def _parse_html_results(raw_html: str, limit: int) -> list[dict[str, str]]:
     return out
 
 
+def _extract_lynx_blocks(dump_text: str) -> dict[str, tuple[str, str]]:
+    lines = dump_text.splitlines()
+    blocks: dict[str, tuple[str, str]] = {}
+    for idx, line in enumerate(lines):
+        if REF_RE.match(line):
+            break
+        matches = INLINE_REF_RE.findall(line)
+        if not matches:
+            continue
+        ref_id = matches[0]
+        if ref_id in blocks:
+            continue
+        title = _clean(INLINE_REF_RE.sub("", line))
+        if len(title) < 4:
+            continue
+        snippet_lines: list[str] = []
+        for follow in lines[idx + 1 : idx + 7]:
+            stripped = follow.strip()
+            if not stripped:
+                if snippet_lines:
+                    break
+                continue
+            if REF_RE.match(follow) or INLINE_REF_RE.match(stripped):
+                break
+            cleaned = _clean(INLINE_REF_RE.sub("", stripped))
+            if cleaned and "duckduckgo.com" not in cleaned:
+                snippet_lines.append(cleaned)
+        blocks[ref_id] = (title, " ".join(snippet_lines)[:380])
+    return blocks
+
+
 def _fallback_lynx(url: str, timeout: int, limit: int) -> tuple[int, list[dict[str, str]], str]:
     cmd = ["lynx", "-dump", "-width=120", f"-connect_timeout={timeout}", url]
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    blocks = _extract_lynx_blocks(proc.stdout)
     items: list[dict[str, str]] = []
     seen: set[str] = set()
     for line in proc.stdout.splitlines():
         match = REF_RE.match(line)
         if not match:
             continue
-        target = _unwrap_url(match.group(2))
+        ref_id, raw_link = match.group(1), match.group(2)
+        target = _unwrap_url(raw_link)
         if "duckduckgo.com" in urlparse(target).netloc or target in seen:
             continue
         seen.add(target)
-        items.append({"url": target, "title": "", "snippet": ""})
+        title, snippet = blocks.get(ref_id, ("", ""))
+        items.append({"url": target, "title": title, "snippet": snippet})
         if len(items) >= limit:
             break
     return proc.returncode, items, proc.stderr.strip()
