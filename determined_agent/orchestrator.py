@@ -23,6 +23,18 @@ def _collect_available_artifacts(work_dir: Path, nodes: list[TaskNode]) -> dict[
             text = md.read_text(encoding="utf-8").strip()
             if text:
                 artifacts[md.stem] = text
+    cache_dir = work_dir / "CACHE"
+    if cache_dir.is_dir():
+        import json
+        for item in sorted(cache_dir.glob("web_dump_*.json")):
+            if item.stem in artifacts:
+                continue
+            try:
+                stdout = str(json.loads(item.read_text(encoding="utf-8")).get("stdout", "")).strip()
+            except (OSError, ValueError):
+                continue
+            if stdout:
+                artifacts[item.stem] = stdout[:12000]
     return artifacts
 
 class DeterministicOrchestrator:
