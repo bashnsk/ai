@@ -17,7 +17,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--root", type=Path, default=Path("runs"), help="Каталог прогонов")
     parser.add_argument("--model", default="qwen3.5:9b", help="Имя модели в Ollama")
     parser.add_argument("--url", default=DEFAULT_OLLAMA_URL, help="Endpoint Ollama chat API")
-    parser.add_argument("--num-ctx", type=int, default=16384, help="Размер контекста")
+    parser.add_argument("--num-ctx", type=int, default=262144, help="Размер контекста")
     parser.add_argument("--seed", type=int, default=42, help="Фиксированный seed")
     parser.add_argument("--max-replans", type=int, default=2, help="Лимит перепланирований")
     return parser.parse_args()

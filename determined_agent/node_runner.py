@@ -9,17 +9,25 @@ from tool_executor import execute_tool, format_evidence
 
 LLMCall = Callable[[str, dict], dict]
 TOOL_ORDER = ("bash", "python", "web_search", "web_dump", "read_file")
+DEFAULT_DEP_LIMIT = 40000
 
 def _next_tool(failed_tool: str) -> str:
     idx = TOOL_ORDER.index(failed_tool) if failed_tool in TOOL_ORDER else -1
     return TOOL_ORDER[(idx + 1) % len(TOOL_ORDER)]
 
-def _load_dep_artifacts(work_dir: Path, deps: list[str]) -> dict[str, str]:
+def _load_dep_artifacts(
+    work_dir: Path,
+    deps: list[str],
+    limit: int = DEFAULT_DEP_LIMIT,
+) -> dict[str, str]:
     found: dict[str, str] = {}
     for dep_id in deps:
         path = work_dir / "SHARED" / f"AGENT_{dep_id}" / f"final_{dep_id}.md"
         if path.is_file():
-            found[dep_id] = path.read_text(encoding="utf-8")[:1500]
+            text = path.read_text(encoding="utf-8")
+            if len(text) > limit:
+                text = f"{text[:limit]}\n...[truncated {len(text) - limit} chars]"
+            found[dep_id] = text
     return found
 
 def run_single_node(
