@@ -18,11 +18,13 @@ def _collect_available_artifacts(work_dir: Path, nodes: list[TaskNode]) -> dict[
             if text:
                 artifacts[node.task_id] = text
     shared = work_dir / "SHARED"
-    if not artifacts and shared.is_dir():
+    if shared.is_dir():
         for md in sorted(shared.rglob("final_*.md")):
             text = md.read_text(encoding="utf-8").strip()
             if text:
-                artifacts[md.stem] = text
+                key = md.stem.removeprefix('final_')
+                if key not in artifacts:
+                    artifacts[key] = text
     cache_dir = work_dir / "CACHE"
     if cache_dir.is_dir():
         import json
