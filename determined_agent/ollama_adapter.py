@@ -12,6 +12,8 @@ DEFAULT_OLLAMA_URL = (
     "http://" + ".".join(("127", "0", "0", "1")) + ":11434/api/chat"
 )
 
+FAST_ROLES = {"worker", "critic"}
+
 ROLE_RULES = {
     "decompose": (
         " Создавай подзадачи только для получения сырых данных инструментами; "
@@ -21,6 +23,10 @@ ROLE_RULES = {
         " Поле tool_run.stdout — достоверный вывод реальной ОС, не считай его галлюцинацией. "
         "Проверяй только наличие нужных данных для task; сырой вывод инструмента допустим, "
         "потому что итоговую выжимку и форматирование делает этап synthesize."
+    ),
+    "synthesize": (
+        " Точно интерпретируй вывод CLI: в uptime запись 'up HH:MM' означает часы и минуты "
+        "(дни пишутся явно словом 'day'/'days')."
     ),
 }
 
@@ -142,6 +148,7 @@ def make_ollama_caller(
         body = {
             "model": model,
             "stream": True,
+            "think": role not in FAST_ROLES,
             "format": SCHEMAS[role],
             "options": {"temperature": 0, "seed": seed, "num_ctx": num_ctx},
             "messages": [
