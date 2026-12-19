@@ -61,7 +61,11 @@ class DeterministicOrchestrator:
                 else:
                     state["feedback"].append(final.get("reason", "incomplete_goal"))
             else:
-                state["feedback"].append("queue_failed")
+                reasons: list[str] = []
+                for n in nodes:
+                    if n.status != "DONE" and n.dead_ends:
+                        reasons.extend(n.dead_ends[-2:])
+                state["feedback"].append("; ".join(reasons) if reasons else "queue_failed")
 
             state["tasks"] = []
             state["replans"] += 1
