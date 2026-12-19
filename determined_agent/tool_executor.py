@@ -151,7 +151,8 @@ def _run_cmd(cmd: list[str], cwd: Path, timeout: int) -> dict:
             cmd,
             cwd=str(cwd),
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=timeout,
         )
         return {
@@ -166,7 +167,7 @@ def _run_cmd(cmd: list[str], cwd: Path, timeout: int) -> dict:
         return {
             "ok": False,
             "returncode": -1,
-            "stdout": _clip(exc.stdout or ""),
+            "stdout": _clip(exc.stdout.decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")),
             "stderr": f"timeout after {timeout}s",
         }
 
@@ -177,7 +178,7 @@ def _usable_text(text: str, min_len: int = 250) -> bool:
 def _fetch_web_dump(url: str, work_dir: Path, timeout: int) -> dict:
     saw_block = False
 
-    lynx_res = _run_cmd(["lynx", "-dump", "-width=120", f"-connect_timeout={timeout}", url], work_dir, timeout)
+    lynx_res = _run_cmd(["lynx", "-dump", "-display_charset=utf-8", "-width=120", f"-connect_timeout={timeout}", url], work_dir, timeout)
     if lynx_res["ok"] and _usable_text(lynx_res["stdout"], min_len=600):
         return lynx_res
     saw_block = saw_block or is_blocked_page(lynx_res["stdout"])
