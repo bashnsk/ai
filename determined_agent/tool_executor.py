@@ -253,6 +253,17 @@ def execute_tool(tool: str, payload: str, work_dir: Path, timeout: int = 30) -> 
             res = _fetch_web_dump(payload.strip(), work_dir, timeout)
     elif tool == "web_search":
         res = search_web(payload, timeout=timeout)
+        if res.get("ok") and res.get("stdout"):
+            urls = re.findall(r"https?://\S+", res["stdout"])
+            excerpts: list[str] = []
+            for url in list(dict.fromkeys(urls))[:3]:
+                clean_url = url.rstrip(".,;:!?)]")
+                dumped = execute_tool("web_dump", clean_url, work_dir, timeout=min(timeout, 15))
+                if dumped.get("ok") and dumped.get("stdout", "").strip():
+                    snippet = dumped["stdout"].strip()[:6000]
+                    excerpts.append(f"--- PAGE: {clean_url} ---\n{snippet}")
+            if excerpts:
+                res["stdout"] = _clip(res["stdout"] + "\n\n" + "\n\n".join(excerpts))
     else:
         res = {"ok": False, "returncode": 2, "stdout": "", "stderr": f"unknown tool: {tool}"}
 
