@@ -5,12 +5,12 @@ import subprocess
 import sys
 from urllib.parse import urlparse
 
+from web_search import search_web
 
-def _clip(text: str, limit: int = 4000) -> str:
+def _clip(text: str, limit: int = 40000) -> str:
     if len(text) <= limit:
         return text
     return f"{text[:limit]}\n...[truncated {len(text) - limit} chars]"
-
 
 def _run_cmd(cmd: list[str], cwd: Path, timeout: int) -> dict:
     try:
@@ -37,7 +37,6 @@ def _run_cmd(cmd: list[str], cwd: Path, timeout: int) -> dict:
             "stderr": f"timeout after {timeout}s",
         }
 
-
 def execute_tool(tool: str, payload: str, work_dir: Path, timeout: int = 30) -> dict:
     if tool == "bash":
         res = _run_cmd(["bash", "-lc", payload], work_dir, timeout)
@@ -58,10 +57,11 @@ def execute_tool(tool: str, payload: str, work_dir: Path, timeout: int = 30) -> 
         else:
             cmd = ["lynx", "-dump", "-width=120", f"-connect_timeout={timeout}", payload.strip()]
             res = _run_cmd(cmd, work_dir, timeout)
+    elif tool == "web_search":
+        res = search_web(payload, timeout=timeout)
     else:
         res = {"ok": False, "returncode": 2, "stdout": "", "stderr": f"unknown tool: {tool}"}
     return {"tool": tool, **res}
-
 
 def format_evidence(run: dict) -> str:
     body = run["stdout"].strip() or run["stderr"].strip() or "(empty output)"

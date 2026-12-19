@@ -8,7 +8,19 @@ from state_store import TaskNode, atomic_write_json
 from tool_executor import execute_tool, format_evidence
 
 LLMCall = Callable[[str, dict], dict]
+TOOL_ORDER = ("bash", "python", "web_search", "web_dump", "read_file")
 
+def _next_tool(failed_tool: str) -> str:
+    idx = TOOL_ORDER.index(failed_tool) if failed_tool in TOOL_ORDER else -1
+    return TOOL_ORDER[(idx + 1) % len(TOOL_ORDER)]
+
+def _load_dep_artifacts(work_dir: Path, deps: list[str]) -> dict[str, str]:
+    found: dict[str, str] = {}
+    for dep_id in deps:
+        path = work_dir / "SHARED" / f"AGENT_{dep_id}" / f"final_{dep_id}.md"
+        if path.is_file():
+            found[dep_id] = path.read_text(encoding="utf-8")[:1500]
+    return found
 
 def run_single_node(
     work_dir: Path,
@@ -22,24 +34,29 @@ def run_single_node(
 
     agent_dir = work_dir / "SHARED" / f"AGENT_{node.task_id}"
     agent_dir.mkdir(parents=True, exist_ok=True)
+    dep_artifacts = _load_dep_artifacts(work_dir, node.depends_on)
+    last_tool, streak, forced_tool = "", 0, ""
 
     while node.attempts < node.max_tries:
         node.attempts += 1
         used_method = node.current_method
-        candidate = llm_call(
-            "worker",
-            {
-                "main_context": main_context,
-                "task": node.goal,
-                "attempt": node.attempts,
-                "method": used_method,
-                "dead_ends": node.dead_ends,
-            },
-        )
-        run = execute_tool(candidate["tool"], candidate["payload"], work_dir)
+        payload = {
+            "main_context": main_context,
+            "task": node.goal,
+            "attempt": node.attempts,
+            "method": used_method,
+            "dep_artifacts": dep_artifacts,
+            "dead_ends": node.dead_ends,
+        }
+        if forced_tool:
+            payload["preferred_tool"] = forced_tool
+        candidate = llm_call("worker", payload)
+        tool = forced_tool or candidate["tool"]
+        run = execute_tool(tool, candidate["payload"], work_dir)
         actual_text = run["stdout"].strip() or run["stderr"].strip()
         record = {
             **candidate,
+            "tool": tool,
             "result": actual_text,
             "tool_run": run,
             "evidence": [format_evidence(run)],
@@ -56,9 +73,13 @@ def run_single_node(
             checkpoint()
             return True
 
+        streak = streak + 1 if tool == last_tool else 1
+        last_tool = tool
+        if streak >= 3:
+            forced_tool, streak = _next_tool(tool), 0
         reason = verdict.get("reason", "rejected_without_reason")
         node.current_method = verdict.get("repair_method") or f"alt_try_{node.attempts + 1}"
-        node.dead_ends.append(f"try_{node.attempts} ({used_method}): {reason}")
+        node.dead_ends.append(f"try_{node.attempts} ({tool}/{used_method}): {reason}")
         atomic_write_json(agent_dir / "dead_ends.json", {"dead_ends": node.dead_ends})
         checkpoint()
 
