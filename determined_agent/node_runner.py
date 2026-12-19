@@ -8,10 +8,13 @@ from state_store import TaskNode, atomic_write_json
 from tool_executor import execute_tool, format_evidence
 
 LLMCall = Callable[[str, dict], dict]
-TOOL_ORDER = ("bash", "python", "web_search", "web_dump", "read_file", "search_artifact")
+TOOL_ORDER = ("web_search", "web_dump", "python", "bash", "read_file", "search_artifact")
 DEFAULT_DEP_LIMIT = 40000
 
-def _next_tool(failed_tool: str) -> str:
+def _next_tool(failed_tool: str, tried: set[str]) -> str:
+    for candidate in TOOL_ORDER:
+        if candidate not in tried:
+            return candidate
     idx = TOOL_ORDER.index(failed_tool) if failed_tool in TOOL_ORDER else -1
     return TOOL_ORDER[(idx + 1) % len(TOOL_ORDER)]
 
@@ -43,7 +46,10 @@ def run_single_node(
     agent_dir = work_dir / "SHARED" / f"AGENT_{node.task_id}"
     agent_dir.mkdir(parents=True, exist_ok=True)
     dep_artifacts = _load_dep_artifacts(work_dir, node.depends_on)
-    last_tool, streak, forced_tool = "", 0, ""
+    tried_tools: set[str] = set()
+    forced_tool = ""
+    best_text = ""
+    best_record: dict | None = None
 
     while node.attempts < node.max_tries:
         node.attempts += 1
@@ -55,11 +61,15 @@ def run_single_node(
             "method": used_method,
             "dep_artifacts": dep_artifacts,
             "dead_ends": node.dead_ends,
+            "tried_tools": sorted(tried_tools),
         }
         if forced_tool:
             payload["preferred_tool"] = forced_tool
         candidate = llm_call("worker", payload)
         tool = forced_tool or candidate["tool"]
+        forced_tool = ""
+        tried_tools.add(tool)
+
         run = execute_tool(tool, candidate["payload"], work_dir)
         actual_text = run["stdout"].strip() or run["stderr"].strip()
         record = {
@@ -69,6 +79,10 @@ def run_single_node(
             "tool_run": run,
             "evidence": [format_evidence(run)],
         }
+        if run["ok"] and len(run["stdout"].strip()) > len(best_text):
+            best_text = run["stdout"].strip()
+            best_record = record
+
         verdict = llm_call(
             "critic",
             {"main_context": main_context, "task": node.goal, "candidate": record},
@@ -82,19 +96,17 @@ def run_single_node(
             return True
 
         blocked = "blocked_by_captcha" in run.get("stderr", "")
-        if blocked:
-            forced_tool, streak = ("web_search" if tool != "web_search" else _next_tool(tool)), 0
-        else:
-            streak = streak + 1 if tool == last_tool else 1
-            last_tool = tool
-            if streak >= 3:
-                forced_tool, streak = _next_tool(tool), 0
+        if blocked or not run["ok"] or node.attempts % 2 == 0:
+            forced_tool = _next_tool(tool, tried_tools)
         reason = verdict.get("reason", "rejected_without_reason")
         node.current_method = verdict.get("repair_method") or f"alt_try_{node.attempts + 1}"
         node.dead_ends.append(f"try_{node.attempts} ({tool}/{used_method}): {reason}")
         atomic_write_json(agent_dir / "dead_ends.json", {"dead_ends": node.dead_ends})
         checkpoint()
 
+    if best_text and best_record is not None:
+        atomic_write_json(agent_dir / f"partial_{node.task_id}.json", best_record)
+        (agent_dir / f"final_{node.task_id}.md").write_text(best_text, encoding="utf-8")
     node.status = "FAILED"
     checkpoint()
     return False
