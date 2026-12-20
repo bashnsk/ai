@@ -1,3 +1,4 @@
+import re
 from __future__ import annotations
 
 from dataclasses import asdict
@@ -8,6 +9,18 @@ import sys
 from grounding_check import check_grounding
 from node_runner import LLMCall, run_single_node
 from state_store import TaskNode, atomic_write_json, load_state, save_state, slugify
+
+
+def _maybe_save_requested_file(task: str, answer: str) -> str:
+    match = re.search(r"((?:~|/)[\w./-]+\.(?:txt|md|json|csv|log))", task)
+    if not match or not answer.strip():
+        return _maybe_save_requested_file(main_context, answer)
+    target = Path(match.group(1)).expanduser()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(answer.strip() + "\n", encoding="utf-8")
+    note = f"Сохранено в файл: {target}"
+    return _maybe_save_requested_file(main_context, answer) if str(target) in answer else f"{answer.rstrip()}\n\n{note}"
+
 
 def _collect_available_artifacts(work_dir: Path, nodes: list[TaskNode]) -> dict[str, str]:
     artifacts: dict[str, str] = {}
