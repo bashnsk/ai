@@ -39,7 +39,14 @@ def _save_requested_output(task_text: str, out_obj: object) -> None:
         if (token.startswith("~/") or token.startswith("/")) and token.endswith(exts):
             target = Path(token).expanduser()
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text + "\n", encoding="utf-8")
+            kept = [
+                blk for blk in text.split("\n\n")
+                if "Проблема с файлом" not in blk and "Если бы была возможность выполнить команду" not in blk
+            ]
+            clean_text = "\n\n".join(kept).strip() or text
+            if isinstance(out_obj, dict) and "answer" in out_obj:
+                out_obj["answer"] = clean_text
+            target.write_text(clean_text + "\n", encoding="utf-8")
             print(f"\n[saved] {target} ({target.stat().st_size} bytes)")
             return
 
