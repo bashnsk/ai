@@ -252,6 +252,7 @@ def execute_tool(tool: str, payload: str, work_dir: Path, timeout: int = 30) -> 
             res = {"ok": False, "returncode": 1, "stdout": "", "stderr": f"missing: {payload}"}
         else:
             text = target.read_text(encoding="utf-8", errors="replace")
+            if isinstance(text, str): text = "\n".join(f"{_idx}: {_ln}" for _idx, _ln in enumerate(text.splitlines(), 1))
             res = {"ok": True, "returncode": 0, "stdout": _clip(text), "stderr": ""}
     elif tool == "search_artifact":
         res = _search_artifacts(work_dir, payload)
