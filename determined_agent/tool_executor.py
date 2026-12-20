@@ -232,6 +232,13 @@ def execute_tool(tool: str, payload: str, work_dir: Path, timeout: int = 30) -> 
         return {"tool": tool, **cached}
 
     user_cwd = Path.cwd()
+    if tool in {"bash", "python"}:
+        home_dir = str(Path.home())
+        payload = (
+            payload.replace('"~/', f'"{home_dir}/')
+            .replace("'~/", f"'{home_dir}/")
+            .replace("(~/", f"({home_dir}/")
+        )
     if tool == "bash":
         res = _run_cmd(["bash", "-lc", payload], user_cwd, timeout)
     elif tool == "python":
