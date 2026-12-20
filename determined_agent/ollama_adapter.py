@@ -1,4 +1,5 @@
 from __future__ import annotations
+import re
 
 import json
 import sys
@@ -66,6 +67,11 @@ def normalize_chat_url(url: str) -> str:
     parts = urlsplit(url.strip())
     path = parts.path.rstrip("/") or "/api/chat"
     return urlunsplit((parts.scheme, parts.netloc, path, parts.query, parts.fragment))
+
+
+def _safe_task_id(raw: object, idx: int) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_-]+", "_", str(raw or "")).strip("_")[:48]
+    return cleaned or f"task_{idx}"
 
 
 def _normalize_plan(tasks: list[dict]) -> None:

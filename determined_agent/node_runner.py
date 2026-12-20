@@ -40,6 +40,7 @@ def run_single_node(
     llm_call: LLMCall,
     checkpoint: Callable[[], None],
 ) -> bool:
+    node.task_id = __import__("re").sub(r"[^A-Za-z0-9_-]+", "_", str(node.task_id)).strip("_")[:48] or "task_node"
     if node.status == "DONE":
         return True
 
