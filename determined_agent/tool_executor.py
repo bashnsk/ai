@@ -240,8 +240,10 @@ def execute_tool(tool: str, payload: str, work_dir: Path, timeout: int = 30) -> 
             .replace("(~/", f"({home_dir}/")
         )
     if tool == "bash":
+        payload = f"export AGENT_WORK_DIR={str(work_dir)!r}\n" + payload
         res = _run_cmd(["bash", "-lc", payload], user_cwd, timeout)
     elif tool == "python":
+        payload = f"import os; os.environ.setdefault('AGENT_WORK_DIR', {str(work_dir)!r})\n" + payload
         res = _run_cmd([sys.executable, "-c", payload], user_cwd, timeout)
     elif tool == "read_file":
         root = work_dir.resolve()

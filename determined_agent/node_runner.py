@@ -85,7 +85,7 @@ def run_single_node(
 
         verdict = llm_call(
             "critic",
-            {"main_context": main_context, "task": node.goal, "candidate": record},
+            {"main_context": main_context, "work_dir": str(work_dir), "task": node.goal, "candidate": record},
         )
         append_attempt(agent_dir, node.attempts, used_method, run, verdict)
         if actual_text and verdict.get("ok") and verdict.get("has_evidence") and (run["ok"] or tool in {"bash", "python"}):
