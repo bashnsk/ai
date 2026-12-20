@@ -23,6 +23,27 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+
+def _save_requested_output(task_text: str, out_obj: object) -> None:
+    if not task_text:
+        return
+    if isinstance(out_obj, dict):
+        text = str(out_obj.get("answer") or out_obj.get("final") or "").strip()
+    else:
+        text = str(out_obj or "").strip()
+    if not text:
+        return
+    exts = (".txt", ".md", ".json", ".csv", ".log")
+    for raw in task_text.split():
+        token = raw.strip(".,;:!?()[]'\"")
+        if (token.startswith("~/") or token.startswith("/")) and token.endswith(exts):
+            target = Path(token).expanduser()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text + "\n", encoding="utf-8")
+            print(f"\n[saved] {target} ({target.stat().st_size} bytes)")
+            return
+
+
 def main() -> int:
     args = parse_args()
     caller = make_ollama_caller(
@@ -47,6 +68,7 @@ def main() -> int:
     print("Задача не завершена:", result.get("work_dir", ""), file=sys.stderr)
     for item in result.get("dead_ends", []):
         print(f"- {item}", file=sys.stderr)
+        _save_requested_output(getattr(args, 'task', ''), f"- {item}")
     return 1
 
 
