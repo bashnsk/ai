@@ -62,13 +62,13 @@ def main() -> int:
         if args.resume
         else orch.start(args.task, args.title)
     )
+    _save_requested_output(getattr(args, 'task', ''), result)
     if result.get("done"):
         print(result["answer"])
         return 0
     print("Задача не завершена:", result.get("work_dir", ""), file=sys.stderr)
     for item in result.get("dead_ends", []):
         print(f"- {item}", file=sys.stderr)
-        _save_requested_output(getattr(args, 'task', ''), f"- {item}")
     return 1
 
 
